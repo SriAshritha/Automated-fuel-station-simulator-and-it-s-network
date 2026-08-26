@@ -4,11 +4,13 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -70,6 +72,32 @@ class OrderStatus(str, enum.Enum):
     CANCELLED = "CANCELLED"
 
 
+class AlertSeverity(str, enum.Enum):
+    INFO = "INFO"
+    WARNING = "WARNING"
+    CRITICAL = "CRITICAL"
+
+
+class OperatorRole(str, enum.Enum):
+    ADMIN = "ADMIN"
+    STATION_MANAGER = "STATION_MANAGER"
+    VIEWER = "VIEWER"
+
+
+class QueueStatus(str, enum.Enum):
+    """Lifecycle of a vehicle waiting for a pump to free up (Week 5-6
+    real queue engine). Distinct from OrderStatus: a QueueEntry exists
+    BEFORE a pump/FuelOrder exists — it's "car has arrived, no pump free
+    yet." Once a pump is assigned, the entry is marked ASSIGNED and a
+    FuelOrder row is what takes over from there.
+    """
+
+    WAITING = "WAITING"
+    ASSIGNED = "ASSIGNED"
+    EXPIRED = "EXPIRED"
+    CANCELLED = "CANCELLED"
+
+
 class Vehicle(Base):
     """Mimics the subset of VAHAN govt data we mock-look-up by plate.
 
@@ -99,6 +127,14 @@ class Vehicle(Base):
 
 class Station(Base):
     __tablename__ = "stations"
+    __table_args__ = (
+        # Stock can never go negative — matters once /pump/{id}/start
+        # actually decrements it on dispense instead of just simulating
+        # flow. SQLite enforces CHECK from 3.37+; Postgres always has.
+        CheckConstraint("petrol_stock_l >= 0", name="ck_petrol_stock_non_negative"),
+        CheckConstraint("diesel_stock_l >= 0", name="ck_diesel_stock_non_negative"),
+        CheckConstraint("power_petrol_stock_l >= 0", name="ck_power_petrol_stock_non_negative"),
+    )
 
     id = Column(String, primary_key=True, default=_uuid)
     code = Column(String, unique=True, index=True, nullable=False)
@@ -111,10 +147,19 @@ class Station(Base):
     created_at = Column(DateTime, default=_now)
 
     pumps = relationship("Pump", back_populates="station")
+    fuel_prices = relationship("FuelPrice", back_populates="station")
+    alerts = relationship("Alert", back_populates="station")
 
 
 class Pump(Base):
     __tablename__ = "pumps"
+    __table_args__ = (
+        # A station can't have two pumps sharing a number — nothing
+        # stopped this before, and pump_number is what MQTT topics and
+        # the kiosk UI both key off.
+        UniqueConstraint("station_id", "pump_number", name="uq_pump_number_per_station"),
+        Index("ix_pumps_station_id", "station_id"),
+    )
 
     id = Column(String, primary_key=True, default=_uuid)
     station_id = Column(String, ForeignKey("stations.id"), nullable=False)
@@ -141,6 +186,7 @@ class FuelOrder(Base):
     """
 
     __tablename__ = "fuel_orders"
+    __table_args__ = (Index("ix_fuel_orders_pump_id", "pump_id"),)
 
     id = Column(String, primary_key=True, default=_uuid)
     plate_number = Column(String, nullable=False, index=True)
@@ -166,6 +212,8 @@ class Transaction(Base):
         # writers in Postgres too, not just SQLite — it's a DB-level
         # guarantee, not just an application-level check.
         UniqueConstraint("order_id", "is_active_payment", name="uq_one_active_payment_per_order"),
+        Index("ix_transactions_order_id", "order_id"),
+        Index("ix_transactions_pump_id", "pump_id"),
     )
 
     id = Column(String, primary_key=True, default=_uuid)
@@ -215,6 +263,10 @@ class StationTelemetryEvent(Base):
     """
 
     __tablename__ = "station_telemetry_events"
+    __table_args__ = (
+        Index("ix_telemetry_pump_id", "pump_id"),
+        Index("ix_telemetry_order_id", "order_id"),
+    )
 
     id = Column(String, primary_key=True, default=_uuid)
     pump_id = Column(String, ForeignKey("pumps.id"), nullable=False)
@@ -223,3 +275,104 @@ class StationTelemetryEvent(Base):
     litres_dispensed = Column(Float, nullable=True)
     flow_rate_lps = Column(Float, nullable=True)
     ts = Column(DateTime, default=_now, index=True)
+
+
+class Alert(Base):
+    """
+    Persisted replacement for app/event_log.py's in-memory list, which
+    explicitly resets on every restart (see its docstring). Any router
+    that needs to raise an operator-visible event — payment.py on a
+    duplicate/race, pump.py on a fault, queue.py on low stock — writes
+    here instead. `resolved` lets the monitoring dashboard distinguish
+    "still needs attention" from history once Week 9-10 wires this to
+    Redis pub/sub for live push.
+    """
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        Index("ix_alerts_station_id", "station_id"),
+        Index("ix_alerts_pump_id", "pump_id"),
+    )
+
+    id = Column(String, primary_key=True, default=_uuid)
+    station_id = Column(String, ForeignKey("stations.id"), nullable=True)
+    pump_id = Column(String, ForeignKey("pumps.id"), nullable=True)
+    event_type = Column(String, nullable=False)  # e.g. PUMP_FAULT | LOW_STOCK | PAYMENT_FAILURE | SYSTEM
+    severity = Column(Enum(AlertSeverity), default=AlertSeverity.INFO, nullable=False)
+    message = Column(String, nullable=False)
+    resolved = Column(Boolean, default=False, nullable=False)
+    resolved_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_now, index=True)
+
+    station = relationship("Station", back_populates="alerts")
+
+
+class FuelPrice(Base):
+    """
+    Persisted replacement for config.py's hardcoded `settings.fuel_prices`
+    dict. Needed as a real table for two reasons: (1) Week 11-12's station
+    network means different stations can price differently, and (2) price
+    history (rather than a single mutable value) is what the forecasting
+    feature needs to reason about trends. `effective_from` + no update-
+    in-place means "current price" = latest row per (station, fuel_type),
+    same append-only pattern as station_telemetry_events.
+    """
+
+    __tablename__ = "fuel_prices"
+    __table_args__ = (
+        Index("ix_fuel_prices_station_fuel", "station_id", "fuel_type", "effective_from"),
+    )
+
+    id = Column(String, primary_key=True, default=_uuid)
+    station_id = Column(String, ForeignKey("stations.id"), nullable=False)
+    fuel_type = Column(Enum(FuelType), nullable=False)
+    price_inr_per_l = Column(Float, nullable=False)
+    effective_from = Column(DateTime, default=_now, nullable=False)
+
+    station = relationship("Station", back_populates="fuel_prices")
+
+
+class Operator(Base):
+    """
+    Login identity for the monitoring dashboard / kiosk admin screens.
+    Doesn't exist yet in any router (Week 9-10 scope) — added now so
+    auth doesn't require an awkward later migration bolted onto a live
+    alerts/monitoring table. `station_id` NULL means an org-wide admin
+    (can see all stations); set means scoped to one station.
+    """
+
+    __tablename__ = "operators"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    username = Column(String, unique=True, index=True, nullable=False)
+    password_hash = Column(String, nullable=False)
+    role = Column(Enum(OperatorRole), default=OperatorRole.VIEWER, nullable=False)
+    station_id = Column(String, ForeignKey("stations.id"), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=_now)
+
+
+class QueueEntry(Base):
+    """
+    A vehicle waiting for a pump, persisted rather than only living in
+    the current in-memory "assign first idle pump" logic (queue.py).
+    Needed once Week 5-6 implements a real shortest-queue/fuel-type-aware
+    assignment algorithm — that logic needs something durable to query
+    ("who's been waiting longest for DIESEL at this station") instead of
+    deciding everything at the instant of the HTTP call.
+    """
+
+    __tablename__ = "queue_entries"
+    __table_args__ = (
+        Index("ix_queue_station_status", "station_id", "status"),
+    )
+
+    id = Column(String, primary_key=True, default=_uuid)
+    station_id = Column(String, ForeignKey("stations.id"), nullable=False)
+    plate_number = Column(String, nullable=False, index=True)
+    fuel_type = Column(Enum(FuelType), nullable=False)
+    status = Column(Enum(QueueStatus), default=QueueStatus.WAITING, nullable=False)
+    assigned_pump_id = Column(String, ForeignKey("pumps.id"), nullable=True)
+    assigned_order_id = Column(String, ForeignKey("fuel_orders.id"), nullable=True)
+    created_at = Column(DateTime, default=_now)
+    updated_at = Column(DateTime, default=_now, onupdate=_now)

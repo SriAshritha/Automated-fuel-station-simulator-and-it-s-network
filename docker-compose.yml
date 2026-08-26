@@ -1,4 +1,27 @@
 services:
+  # Dev + prod database (see database-design phase notes). SQLite served
+  # fine for the Week 1-2 skeleton, but the payment UniqueConstraint
+  # race-guard needs to be proven against a real concurrent-writer
+  # engine, and the API is meant to run as multiple replicas — a single
+  # SQLite file doesn't support either. Data persists in the named
+  # `sfn-postgres-data` volume across restarts.
+  postgres:
+    image: postgres:16-alpine
+    container_name: sfn-postgres
+    environment:
+      POSTGRES_USER: sfn
+      POSTGRES_PASSWORD: sfn_dev_password
+      POSTGRES_DB: smart_fuel
+    volumes:
+      - sfn-postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sfn -d smart_fuel"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   redis:
     image: redis:7-alpine
     container_name: sfn-redis
@@ -32,12 +55,16 @@ services:
     container_name: sfn-vehicle-grpc
     env_file: .env
     environment:
+      DATABASE_URL: postgresql+psycopg2://sfn:sfn_dev_password@postgres:5432/smart_fuel
       GRPC_VEHICLE_HOST: "0.0.0.0"
     volumes:
       - ./backend:/app
       - sfn-data:/app/data
     expose:
       - "50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
     command: python -m app.grpc_vehicle.server
 
   api:
@@ -46,6 +73,7 @@ services:
     container_name: sfn-api
     env_file: .env
     environment:
+      DATABASE_URL: postgresql+psycopg2://sfn:sfn_dev_password@postgres:5432/smart_fuel
       GRPC_VEHICLE_HOST: vehicle-grpc
       MQTT_BROKER_HOST: mosquitto
       MQTT_BROKER_PORT: "1883"
@@ -56,6 +84,8 @@ services:
     ports:
       - "8001:8000"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       mosquitto:
@@ -67,17 +97,23 @@ services:
     # network with X-Forwarded-Proto: https — see anpr.py's
     # `enforce_https` dependency. Local dev talks to uvicorn directly
     # over plain HTTP on the docker-internal network.
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # Runs pending Alembic migrations before boot — replaces the old
+    # "seed_data.py drops+recreates tables on schema change" behaviour.
+    command: sh -c "alembic upgrade head && python -m app.seed_data && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   worker:
     build:
       context: ./backend
     container_name: sfn-worker
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://sfn:sfn_dev_password@postgres:5432/smart_fuel
     volumes:
       - ./backend:/app
       - sfn-data:/app/data
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     command: celery -A app.celery_app worker --loglevel=info
@@ -100,3 +136,4 @@ services:
 
 volumes:
   sfn-data:
+  sfn-postgres-data:

@@ -13,10 +13,12 @@ grpcio==1.64.1
 grpcio-tools==1.64.1
 paho-mqtt==2.1.0
 reportlab==4.2.0        # PDF receipts (phase 7)
+psycopg2-binary==2.9.9   # Postgres driver — dev + prod DB, see database phase notes
+alembic==1.13.1          # DB migrations — schema is now finalized, so this replaces
+                          # seed_data.py's old drop-and-recreate-on-change behaviour
 
 # --- Added in later weeks (kept here as a heads-up, not yet used) ---
 # ultralytics==8.2.0        # YOLOv8 - Week 3-4
 # easyocr==1.7.1            # OCR - Week 3-4
 # torchvision==0.18.0       # vehicle classifier - Week 3-4
 # prophet==1.1.5            # fuel stock forecasting - Week 11-12
-# alembic==1.13.1           # DB migrations, once schema stabilizes
