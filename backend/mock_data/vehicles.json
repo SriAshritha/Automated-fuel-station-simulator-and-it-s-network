@@ -1,0 +1,222 @@
+[
+  {
+    "plate_number": "AP12AB1234",
+    "owner_name": "K. Ramesh",
+    "vehicle_type": "CAR",
+    "fuel_type": "PETROL",
+    "model_name": "Honda City",
+    "tank_capacity_l": 40,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "AP09CD5678",
+    "owner_name": "S. Lakshmi",
+    "vehicle_type": "CAR",
+    "fuel_type": "DIESEL",
+    "model_name": "Hyundai Creta",
+    "tank_capacity_l": 50,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TS07EF9012",
+    "owner_name": "M. Venkatesh",
+    "vehicle_type": "BIKE",
+    "fuel_type": "PETROL",
+    "model_name": "Royal Enfield Classic 350",
+    "tank_capacity_l": 13,
+    "licensed": false,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "KA05GH3456",
+    "owner_name": "A. Priya",
+    "vehicle_type": "CAR",
+    "fuel_type": "PETROL",
+    "model_name": "Maruti Suzuki Baleno",
+    "tank_capacity_l": 37,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TN22IJ7890",
+    "owner_name": "R. Suresh",
+    "vehicle_type": "TRUCK",
+    "fuel_type": "DIESEL",
+    "model_name": "Tata 407",
+    "tank_capacity_l": 100,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "AP16KL2345",
+    "owner_name": "P. Anitha",
+    "vehicle_type": "CAR",
+    "fuel_type": "POWER_PETROL",
+    "model_name": "Skoda Slavia",
+    "tank_capacity_l": 45,
+    "licensed": true,
+    "blacklisted": true,
+    "blacklist_reason": "Reported stolen \u2014 FIR #2026/AP/00417"
+  },
+  {
+    "plate_number": "TS09MN6789",
+    "owner_name": "G. Kiran",
+    "vehicle_type": "BIKE",
+    "fuel_type": "PETROL",
+    "model_name": "TVS Apache RTR 160",
+    "tank_capacity_l": 12,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "KA03OP0123",
+    "owner_name": "N. Deepa",
+    "vehicle_type": "CAR",
+    "fuel_type": "DIESEL",
+    "model_name": "Toyota Innova Crysta",
+    "tank_capacity_l": 55,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "AP26QR4567",
+    "owner_name": "V. Ravindra",
+    "vehicle_type": "TRUCK",
+    "fuel_type": "DIESEL",
+    "model_name": "Ashok Leyland Dost",
+    "tank_capacity_l": 90,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TN09ST8901",
+    "owner_name": "J. Meena",
+    "vehicle_type": "CAR",
+    "fuel_type": "PETROL",
+    "model_name": "Tata Nexon",
+    "tank_capacity_l": 44,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "KL07UV2345",
+    "owner_name": "T. Bindu",
+    "vehicle_type": "BIKE",
+    "fuel_type": "PETROL",
+    "model_name": "Honda Activa 6G",
+    "tank_capacity_l": 6,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "AP31WX6789",
+    "owner_name": "D. Chandra",
+    "vehicle_type": "CAR",
+    "fuel_type": "PETROL",
+    "model_name": "Kia Seltos",
+    "tank_capacity_l": 50,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TS13YZ0123",
+    "owner_name": "L. Harika",
+    "vehicle_type": "CAR",
+    "fuel_type": "POWER_PETROL",
+    "model_name": "Volkswagen Virtus",
+    "tank_capacity_l": 45,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "KA41AB4567",
+    "owner_name": "B. Naveen",
+    "vehicle_type": "TRUCK",
+    "fuel_type": "DIESEL",
+    "model_name": "Mahindra Bolero Pickup",
+    "tank_capacity_l": 60,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "AP05CD8901",
+    "owner_name": "C. Sujatha",
+    "vehicle_type": "CAR",
+    "fuel_type": "DIESEL",
+    "model_name": "Mahindra XUV700",
+    "tank_capacity_l": 60,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TN37EF2345",
+    "owner_name": "F. Arun",
+    "vehicle_type": "BIKE",
+    "fuel_type": "PETROL",
+    "model_name": "Bajaj Pulsar NS200",
+    "tank_capacity_l": 12,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TS29GH6789",
+    "owner_name": "H. Swathi",
+    "vehicle_type": "CAR",
+    "fuel_type": "PETROL",
+    "model_name": "Hyundai i20",
+    "tank_capacity_l": 37,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "KA10IJ0123",
+    "owner_name": "I. Manoj",
+    "vehicle_type": "CAR",
+    "fuel_type": "PETROL",
+    "model_name": "Maruti Suzuki Swift",
+    "tank_capacity_l": 37,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "AP39KL4567",
+    "owner_name": "E. Padma",
+    "vehicle_type": "TRUCK",
+    "fuel_type": "DIESEL",
+    "model_name": "Eicher Pro 2049",
+    "tank_capacity_l": 120,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  },
+  {
+    "plate_number": "TN18MN8901",
+    "owner_name": "O. Vijay",
+    "vehicle_type": "CAR",
+    "fuel_type": "DIESEL",
+    "model_name": "Ford EcoSport",
+    "tank_capacity_l": 52,
+    "licensed": true,
+    "blacklisted": false,
+    "blacklist_reason": null
+  }
+]

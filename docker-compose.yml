@@ -1,0 +1,102 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: sfn-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # MQTT broker for phase 3 (pump wake) and phase 6 (dispense + flow
+  # telemetry) — see infra/mosquitto/mosquitto.conf. Not published to the
+  # host: only the api and pump-controller-simulator services need it,
+  # and it should never be reachable from outside the forecourt network.
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: sfn-mosquitto
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    expose:
+      - "1883"
+
+  # Phase 2 — internal Vehicle Registry gRPC service. A separate
+  # container (not an in-process function call) because the whole point
+  # of this split is independent horizontal scaling behind an L7/HTTP2-
+  # aware load balancer — see system design doc section 4.
+  vehicle-grpc:
+    build:
+      context: ./backend
+    container_name: sfn-vehicle-grpc
+    env_file: .env
+    environment:
+      GRPC_VEHICLE_HOST: "0.0.0.0"
+    volumes:
+      - ./backend:/app
+      - sfn-data:/app/data
+    expose:
+      - "50051"
+    command: python -m app.grpc_vehicle.server
+
+  api:
+    build:
+      context: ./backend
+    container_name: sfn-api
+    env_file: .env
+    environment:
+      GRPC_VEHICLE_HOST: vehicle-grpc
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: "1883"
+      MQTT_TLS: "false"
+    volumes:
+      - ./backend:/app
+      - sfn-data:/app/data
+    ports:
+      - "8001:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+      vehicle-grpc:
+        condition: service_started
+    # In production, HTTPS termination happens one layer above this
+    # (nginx/Envoy/cloud LB) forwarding to uvicorn over the private
+    # network with X-Forwarded-Proto: https — see anpr.py's
+    # `enforce_https` dependency. Local dev talks to uvicorn directly
+    # over plain HTTP on the docker-internal network.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    build:
+      context: ./backend
+    container_name: sfn-worker
+    env_file: .env
+    volumes:
+      - ./backend:/app
+      - sfn-data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: celery -A app.celery_app worker --loglevel=info
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: sfn-frontend
+    env_file: .env
+    environment:
+      VITE_API_BASE_URL: http://localhost:8001
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    command: npm run dev -- --host 0.0.0.0
+
+volumes:
+  sfn-data:
