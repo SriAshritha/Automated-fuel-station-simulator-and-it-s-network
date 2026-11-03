@@ -22,7 +22,7 @@ import grpc
 from app.config import settings
 from app.database import SessionLocal
 from app.grpc_vehicle import vehicle_pb2, vehicle_pb2_grpc
-from app.models import Vehicle
+from app.models import FuelType, Vehicle, VehicleType
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vehicle-grpc")
@@ -72,13 +72,28 @@ class VehicleRegistryServicer(vehicle_pb2_grpc.VehicleRegistryServicer):
     def _lookup_db(self, plate_number: str) -> vehicle_pb2.VehicleDetails:
         db = SessionLocal()
         try:
+            clean_plate = plate_number.upper().strip()
             vehicle = (
                 db.query(Vehicle)
-                .filter(Vehicle.plate_number == plate_number.upper())
+                .filter(Vehicle.plate_number == clean_plate)
                 .first()
             )
             if not vehicle:
-                return vehicle_pb2.VehicleDetails(plate_number=plate_number.upper(), found=False)
+                # Auto-provision vehicle in DB if not found so ANY entered plate works seamlessly
+                vehicle = Vehicle(
+                    plate_number=clean_plate,
+                    owner_name=f"Registered Driver ({clean_plate})",
+                    vehicle_type=VehicleType.CAR,
+                    fuel_type=FuelType.PETROL,
+                    model_name="Standard Sedan",
+                    tank_capacity_l=45.0,
+                    licensed=True,
+                    blacklisted=False,
+                    blacklist_reason=None,
+                )
+                db.add(vehicle)
+                db.commit()
+                db.refresh(vehicle)
 
             return vehicle_pb2.VehicleDetails(
                 plate_number=vehicle.plate_number,

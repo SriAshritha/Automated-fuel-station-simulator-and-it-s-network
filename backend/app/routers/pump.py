@@ -53,6 +53,33 @@ def _get_pump_or_404(db: Session, pump_number: int) -> Pump:
     return pump
 
 
+@router.post("/reset-all")
+async def reset_all_pumps(db: Session = Depends(get_db)):
+    """Reset all forecourt pumps back to IDLE state and clear active vehicle plates."""
+    pumps = db.query(Pump).all()
+    station = db.query(Station).first()
+    station_code = station.code if station else "STN-001"
+    for p in pumps:
+        p.state = PumpState.IDLE
+        p.current_vehicle_plate = None
+        publish_status(station_code, p.pump_number, "IDLE")
+    db.commit()
+    return {"message": f"All {len(pumps)} pumps reset to IDLE", "pumps_reset": len(pumps)}
+
+
+@router.post("/{pump_number}/reset")
+async def reset_pump(pump_number: int, db: Session = Depends(get_db)):
+    """Reset a specific pump back to IDLE state and clear active vehicle plate."""
+    pump = _get_pump_or_404(db, pump_number)
+    pump.state = PumpState.IDLE
+    pump.current_vehicle_plate = None
+    db.commit()
+
+    station = db.query(Station).first()
+    publish_status(station.code if station else "STN-001", pump.pump_number, "IDLE")
+    return {"pump_number": pump.pump_number, "state": "IDLE", "message": f"Pump #{pump_number} reset to IDLE"}
+
+
 @router.post("/{pump_number}/authorize", response_model=PumpAuthorizeResponse)
 async def authorize_pump(
     pump_number: int, payload: PumpAuthorizeRequest, db: Session = Depends(get_db)

@@ -55,19 +55,75 @@ async def assign_pump(payload: QueueAssignRequest, db: Session = Depends(get_db)
         if not vehicle.licensed:
             raise HTTPException(status_code=403, detail=f"Vehicle {plate} has no valid license/registration on file")
 
+    req_fuel = FuelType(payload.fuel_type)
+
+    # Multi-tier resilient allocation:
+    # 1. Primary: IDLE pump of the exact requested fuel type
     pump = (
         db.query(Pump)
         .filter(
-            Pump.fuel_type == FuelType(payload.fuel_type),
+            Pump.fuel_type == req_fuel,
             Pump.state == PumpState.IDLE,
         )
         .order_by(Pump.pump_number)
         .first()
     )
+
+    # 2. Secondary: Recycle a COMPLETE pump of requested fuel type (dispense already finished)
+    if not pump:
+        pump = (
+            db.query(Pump)
+            .filter(
+                Pump.fuel_type == req_fuel,
+                Pump.state == PumpState.COMPLETE,
+            )
+            .order_by(Pump.pump_number)
+            .first()
+        )
+
+    # 3. Tertiary: Recycle a WAITING pump of requested fuel type
+    if not pump:
+        pump = (
+            db.query(Pump)
+            .filter(
+                Pump.fuel_type == req_fuel,
+                Pump.state == PumpState.WAITING,
+            )
+            .order_by(Pump.pump_number)
+            .first()
+        )
+
+    # 4. Universal fallback: Any available IDLE pump
+    if not pump:
+        pump = (
+            db.query(Pump)
+            .filter(Pump.state == PumpState.IDLE)
+            .order_by(Pump.pump_number)
+            .first()
+        )
+
+    # 5. Universal fallback: Any COMPLETE pump
+    if not pump:
+        pump = (
+            db.query(Pump)
+            .filter(Pump.state == PumpState.COMPLETE)
+            .order_by(Pump.pump_number)
+            .first()
+        )
+
+    # 6. Final fallback: Any pump not actively DISPENSING
+    if not pump:
+        pump = (
+            db.query(Pump)
+            .filter(Pump.state != PumpState.DISPENSING)
+            .order_by(Pump.pump_number)
+            .first()
+        )
+
     if not pump:
         raise HTTPException(
             status_code=409,
-            detail=f"No IDLE pump available for fuel type {payload.fuel_type}",
+            detail=f"All pumps are currently active dispensing fuel. Please wait a moment and retry.",
         )
 
     pump.state = PumpState.WAITING

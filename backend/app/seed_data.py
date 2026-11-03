@@ -43,26 +43,34 @@ MOCK_DATA_PATH = os.path.join(os.path.dirname(__file__), "..", "mock_data", "veh
 
 
 def seed_vehicles(db) -> None:
-    if db.query(Vehicle).count() > 0:
-        return
-
     with open(MOCK_DATA_PATH) as f:
         vehicles = json.load(f)
 
     for v in vehicles:
-        db.add(
-            Vehicle(
-                plate_number=v["plate_number"],
-                owner_name=v["owner_name"],
-                vehicle_type=VehicleType(v["vehicle_type"]),
-                fuel_type=FuelType(v["fuel_type"]),
-                model_name=v["model_name"],
-                tank_capacity_l=v["tank_capacity_l"],
-                licensed=v.get("licensed", True),
-                blacklisted=v.get("blacklisted", False),
-                blacklist_reason=v.get("blacklist_reason"),
+        existing = db.query(Vehicle).filter(Vehicle.plate_number == v["plate_number"]).first()
+        if existing:
+            existing.owner_name = v["owner_name"]
+            existing.vehicle_type = VehicleType(v["vehicle_type"])
+            existing.fuel_type = FuelType(v["fuel_type"])
+            existing.model_name = v["model_name"]
+            existing.tank_capacity_l = v["tank_capacity_l"]
+            existing.licensed = v.get("licensed", True)
+            existing.blacklisted = v.get("blacklisted", False)
+            existing.blacklist_reason = v.get("blacklist_reason")
+        else:
+            db.add(
+                Vehicle(
+                    plate_number=v["plate_number"],
+                    owner_name=v["owner_name"],
+                    vehicle_type=VehicleType(v["vehicle_type"]),
+                    fuel_type=FuelType(v["fuel_type"]),
+                    model_name=v["model_name"],
+                    tank_capacity_l=v["tank_capacity_l"],
+                    licensed=v.get("licensed", True),
+                    blacklisted=v.get("blacklisted", False),
+                    blacklist_reason=v.get("blacklist_reason"),
+                )
             )
-        )
     db.commit()
 
 
@@ -324,6 +332,19 @@ def seed_alerts(db) -> None:
     db.commit()
 
 
+def reset_stuck_pumps(db) -> None:
+    """
+    Recovers forecourt pumps that were left in WAITING or COMPLETE state
+    from previous testing sessions so pumps are immediately available.
+    """
+    pumps = db.query(Pump).all()
+    for p in pumps:
+        if p.state in (PumpState.COMPLETE, PumpState.WAITING):
+            p.state = PumpState.IDLE
+            p.current_vehicle_plate = None
+    db.commit()
+
+
 def run_seed() -> None:
     """
     Schema creation/upgrades happen via `alembic upgrade head` (see
@@ -338,6 +359,7 @@ def run_seed() -> None:
         seed_operators(db)
         seed_orders_transactions_receipts(db)
         seed_alerts(db)
+        reset_stuck_pumps(db)
     finally:
         db.close()
 

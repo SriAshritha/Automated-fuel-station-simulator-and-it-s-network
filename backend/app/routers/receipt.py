@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import FuelOrder, OrderStatus, Receipt, Transaction
+from app.models import FuelOrder, OrderStatus, Pump, PumpState, Receipt, Transaction
 from app.schemas import ReceiptGenerateRequest, ReceiptGenerateResponse
 
 router = APIRouter(prefix="/receipt", tags=["Receipt"])
@@ -65,11 +65,18 @@ async def generate_receipt(payload: ReceiptGenerateRequest, db: Session = Depend
         raise HTTPException(status_code=404, detail="Transaction not found")
 
     # Closes the order lifecycle — after this, payment.py's closed-order
-    # guard rejects any further payment attempts against it outright.
+    # guard rejects any further payment attempts against it outright,
+    # and frees the pump back to IDLE so the next vehicle can fuel.
     if txn.order_id:
         order = db.query(FuelOrder).filter(FuelOrder.id == txn.order_id).first()
-        if order and order.status != OrderStatus.COMPLETED:
-            order.status = OrderStatus.COMPLETED
+        if order:
+            if order.status != OrderStatus.COMPLETED:
+                order.status = OrderStatus.COMPLETED
+            if order.pump_id:
+                pump = db.query(Pump).filter(Pump.id == order.pump_id).first()
+                if pump:
+                    pump.state = PumpState.IDLE
+                    pump.current_vehicle_plate = None
             db.commit()
 
     receipt_id = str(uuid.uuid4())
